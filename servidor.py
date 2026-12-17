@@ -57,7 +57,7 @@ def send(d):
     to=d['to']
     if ch not in ('mail','wa') or not re.fullmatch('[0-9a-f-]{36}',d['event']):
         raise ValueError()
-    if not re.fullmatch(r'(?:REG-[0-9]{1,12}|RGP-[0-9]{4,5}(?:(?:-[0-9A-F]{4}){5})?)',fields[0]) or not all(re.fullmatch(r'[\w À-ÿ/.-]{1,70}',s) for s in fields):
+    if not re.fullmatch(r'REG-[0-9]{5}',fields[0]) or not all(re.fullmatch(r'[\w À-ÿ/.-]{1,70}',s) for s in fields):
         raise ValueError()
     if not re.fullmatch(r'55[1-9]\d{9,10}' if ch=='wa' else r'[a-zA-Z0-9._+%-]+@[a-zA-Z0-9.-]+\.[A-Za-z]{2,}',to):
         raise ValueError()

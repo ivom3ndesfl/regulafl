@@ -1,0 +1,9 @@
+RegulaPlus 2.3.9 - atualização incremental sobre a versão 2.3.8
+
+Copie os arquivos deste ZIP sobre a pasta RegulaPlus existente, preservando a estrutura. Faça backup antes.
+
+Alterações: Kanban técnico de legalização, com triagem documental, viabilidade, elaboração de atos/DBE, assinaturas e taxas, protocolo, exigências, deferimento, inscrições/licenças e conclusão; indeferimento e cancelamento.
+
+Status legados são normalizados na interface. O histórico de movimentações permanece registrado com a nomenclatura original. A nova sequência é um fluxo geral; algumas etapas podem não se aplicar a todos os serviços.
+
+Este ZIP NÃO contém os arquivos inalterados. Não exclua os arquivos antigos da instalação.

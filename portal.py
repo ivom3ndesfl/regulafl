@@ -26,6 +26,7 @@ def init(root,public_url):
         CREATE TABLE IF NOT EXISTS data(id INTEGER PRIMARY KEY CHECK(id=1), rev INTEGER, body TEXT);
         INSERT OR IGNORE INTO data VALUES(1,0,'{"version":1,"clients":[],"items":[],"sync":""}');
         CREATE TABLE IF NOT EXISTS inbox(code TEXT PRIMARY KEY, created TEXT, body TEXT, state TEXT, process TEXT);
+        CREATE TABLE IF NOT EXISTS protocol_alias(old_code TEXT PRIMARY KEY, new_code TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS attachments(id TEXT PRIMARY KEY, process_key TEXT NOT NULL, name TEXT NOT NULL, mime TEXT NOT NULL, size INTEGER NOT NULL, created TEXT NOT NULL, author TEXT NOT NULL, content BLOB NOT NULL);
         CREATE INDEX IF NOT EXISTS attachments_process ON attachments(process_key,created);
         ''')
@@ -45,8 +46,52 @@ def init(root,public_url):
             c.execute("ALTER TABLE attachments ADD COLUMN signature_hint TEXT NOT NULL DEFAULT '{}'") 
         rev,body=c.execute('SELECT rev,body FROM data').fetchone()
         obj=json.loads(body)
-        if ensure_keys(obj):c.execute('UPDATE data SET rev=?,body=? WHERE id=1',(rev+1,json.dumps(obj,ensure_ascii=False)))
+        migrated=unify_codes(c,obj)
+        if ensure_keys(obj) or migrated:c.execute('UPDATE data SET rev=?,body=? WHERE id=1',(rev+1,json.dumps(obj,ensure_ascii=False)))
         if not ready(c):print('Primeiro acesso - codigo de configuracao:',setup,flush=True)
+def unify_codes(c,obj):
+    """One public REG code per process/request; keep historical codes as lookup aliases."""
+    items=obj.get('items',[])
+    inbox=list(c.execute('SELECT code,process FROM inbox'))
+    used=set()
+    for x in items:
+        for value in (x.get('id'),x.get('protocol')):
+            if isinstance(value,str) and re.fullmatch(r'REG-\d{5}',value):used.add(value)
+    for code,_ in inbox:
+        if re.fullmatch(r'REG-\d{5}',code):used.add(code)
+    next_num=1
+    def allocate():
+        nonlocal next_num
+        while f'REG-{next_num:05d}' in used:next_num+=1
+        if next_num>99999:raise ValueError('Limite de protocolos REG atingido.')
+        code=f'REG-{next_num:05d}';used.add(code);next_num+=1
+        return code
+    aliases={}
+    changed=False
+    for x in items:
+        old_id=x.get('id','');old_protocol=x.get('protocol','')
+        preferred=old_id if re.fullmatch(r'REG-\d{5}',old_id or '') else (old_protocol if re.fullmatch(r'REG-\d{5}',old_protocol or '') else allocate())
+        if old_id!=preferred or old_protocol!=preferred:
+            changed=True
+            for old in (old_id,old_protocol):
+                if old and old!=preferred:aliases[old]=preferred
+            x['id']=x['protocol']=preferred
+    for code,process in inbox:
+        target=aliases.get(process,process)
+        if not re.fullmatch(r'REG-\d{5}',code):
+            new=target if re.fullmatch(r'REG-\d{5}',target or '') and target not in {r[0] for r in inbox} else allocate()
+            aliases[code]=new
+            c.execute('UPDATE inbox SET code=?,process=? WHERE code=?',(new,target,code))
+            changed=True
+        elif target!=process:
+            c.execute('UPDATE inbox SET process=? WHERE code=?',(target,code));changed=True
+    for x in items:
+        old=x.get('requestCode')
+        if old in aliases:x['requestCode']=aliases[old];changed=True
+    for old,new in aliases.items():
+        c.execute('INSERT OR IGNORE INTO protocol_alias(old_code,new_code) VALUES(?,?)',(old,new))
+    return changed
+
 def ready(c):
     return bool(c.execute("SELECT 1 FROM users WHERE role='master' AND status='approved'").fetchone())
 def limit(key,count,seconds):
@@ -360,12 +405,12 @@ def api(route,d,token):
                 pr=x.get('protocol','')
                 if not previous and pr in reserved and pr!=d.get('source'):
                     return 409,{'error':'Protocolo reservado para uma solicitação. Feche e crie novamente.'}
-                if not previous and re.fullmatch(r'RGP-\d{5}',pr) and x.get('id')!=pr:
+                if not previous and x.get('id')!=pr:
                     return 409,{'error':'O número do processo deve ser o protocolo.'}
             if d.get('source'):
                 code=d['source']
                 proc=obj['items'][0]
-                if proc.get('requestCode')!=code or (re.fullmatch(r'RGP-\d{5}',code) and proc.get('protocol')!=code):raise ValueError()
+                if proc.get('requestCode')!=code or proc.get('protocol')!=code:raise ValueError()
                 if c.execute("UPDATE inbox SET state='Convertida',process=? WHERE code=? AND state='Nova'",(proc['id'],code)).rowcount!=1:
                     return 409,{'error':'Pedido já tratado. Atualize a caixa de solicitações.'}
             files=write_attachments(c,obj,d.get('attachments'))
@@ -373,17 +418,17 @@ def api(route,d,token):
             return 200,dict(rev=rev+1,documents=files)
     return 404,{}
 
-STATES=['Recebido','Em execução','Aguardando cliente','Aguardando órgão','Em exigência','Deferido','Indeferido','Concluído','Cancelado']
+STATES=['Triagem documental','Viabilidade e consultas','Elaboração de atos e DBE','Assinaturas e taxas','Protocolo no órgão','Exigência / saneamento','Deferido / registros','Inscrições e licenças','Concluído','Indeferido','Cancelado']
 def protocol(c):
     used={r[0] for r in c.execute('SELECT code FROM inbox')}
     for x in json.loads(c.execute('SELECT body FROM data').fetchone()[0])['items']:
         used.update([x.get('protocol'),x.get('id')])
     if len(used)>=100000:
-        free=[f'RGP-{n:05d}' for n in range(100000) if f'RGP-{n:05d}' not in used]
+        free=[f'REG-{n:05d}' for n in range(100000) if f'REG-{n:05d}' not in used]
         if not free:raise ValueError('Todos os protocolos estão em uso.')
         return secrets.choice(free)
     while True:
-        v=f'RGP-{secrets.randbelow(100000):05d}'
+        v=f'REG-{secrets.randbelow(100000):05d}'
         if v not in used:return v
 def normalize(s):
     return ''.join(s.upper().split()) if isinstance(s,str) else ''
@@ -392,6 +437,8 @@ def tracked_process(c,code):
     code=normalize(code)
     if not code or len(code)>180:return None
     obj=json.loads(c.execute('SELECT body FROM data').fetchone()[0])
+    alias=c.execute('SELECT new_code FROM protocol_alias WHERE old_code=?',(code,)).fetchone()
+    if alias:code=normalize(alias[0])
     matches=[x for x in obj['items'] if code in (normalize(x.get('protocol','')),normalize(x.get('id','')),normalize(x.get('requestCode','')))]
     if len(matches)!=1:return None
     x=matches[0]

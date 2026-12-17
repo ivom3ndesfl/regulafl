@@ -1,0 +1,13 @@
+{
+  "envio_real": false,
+  "WA_VERSION": "",
+  "WA_PHONE_ID": "",
+  "WA_TEMPLATE": "fl_andamento",
+  "WA_TOKEN": "",
+  "SMTP_HOST": "",
+  "SMTP_PORT": "587",
+  "SMTP_USER": "",
+  "SMTP_FROM": "",
+  "SMTP_PASSWORD": "",
+  "PUBLIC_ORIGIN": ""
+}

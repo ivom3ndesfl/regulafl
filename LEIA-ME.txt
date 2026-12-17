@@ -1,0 +1,111 @@
+Regula+ 2.3.4 | Acesso da equipe e área do cliente
+
+PRIMEIRO ACESSO
+1. Extraia o ZIP em uma pasta privada com permissão de gravação. Instale o Python 3.10 ou superior.
+2. Execute Iniciar.bat no Windows ou python3 servidor.py em outros sistemas. Mantenha a janela aberta. O navegador abrirá http://127.0.0.1:8765.
+3. Na primeira execução, use o código de configuração exibido no terminal. Informe seu e-mail e crie uma senha exclusiva com pelo menos 12 caracteres. Guarde a senha em local seguro. O e-mail identifica a conta interna e não conecta o Gmail. A primeira conta é master. O acesso master existente é migrado automaticamente com a mesma senha. Não há recuperação automática de senha.
+4. Nos próximos acessos, entre com o e-mail e a senha. A sessão dura até oito horas e exige novo login se a página for recarregada. Use Sair ao terminar. Em caso de edições concorrentes, uma gravação desatualizada é recusada. Entre novamente para carregar as alterações.
+
+O HTML avulso serve para demonstração temporária. Clique em Entrar com os dados de exemplo preenchidos. Para testar a consulta, use EX-300. Para testar uma solicitação, envie o pedido e entre na mesma aba. Não utilize dados reais na demonstração.
+
+ATUALIZAÇÃO PARA 2.3.4
+Para atualizar uma versão anterior, feche a janela do servidor, guarde uma cópia da pasta e extraia o ZIP em outro local. Copie Iniciar.bat, Instalar-Questor.bat, servidor.py, portal.py, questor.py, clicksign.py, payments.py, api_diagnostics.py e RegulaPlus.html para a pasta em uso. Preserve config.json, questor.json, clicksign.json e abacatepay.json (se existirem) e todos os bancos SQLite. Execute Iniciar.bat nessa pasta. Se o terminal indicar porta ocupada, feche a instância anterior do Regula+ antes de tentar novamente.
+
+ATUALIZAÇÃO E DADOS
+Antes de trocar de versão, exporte o backup da versão anterior. Se o navegador tiver dados do servidor da versão anterior no mesmo endereço e perfil, o primeiro login oferecerá a migração. Confira as informações importadas. Também é possível usar Configurações administrativas > Manutenção de dados > Restaurar backup. Essa operação substitui os clientes e processos. Verifique protocolos principais duplicados antes da migração.
+O arquivo regula.sqlite guarda a conta, os pedidos e os dados operacionais. O backup JSON da interface inclui os clientes e processos, sem a conta, a caixa de pedidos e os anexos. Para um backup completo, pare o servidor e copie a pasta de dados, inclusive os arquivos SQLite, para um destino protegido. Não compartilhe essa pasta. O banco não é criptografado pelo sistema. Restrinja o acesso ao usuário responsável. Não substitua config.json já configurado nem distribua credenciais.
+
+CONTAS E APROVAÇÃO
+Na tela de entrada, colaboradores usam Criar cadastro e informam nome, e-mail e senha (mínimo 12 caracteres). O cadastro fica pendente e não possui acesso aos dados. O master abre Cadastros > Usuários para aprovar, recusar, bloquear ou liberar novamente. O bloqueio encerra as sessões ativas na próxima requisição e pode ser revertido. A aprovação é manual; o sistema não verifica e-mails automaticamente. Verifique a identidade do solicitante. A aprovação de usuários é restrita ao master no servidor.
+As páginas de avisos e manutenção de dados foram retiradas do menu. O master pode abrir o botão de engrenagem ao lado do perfil para acessar configurações administrativas e o backup local.
+
+QUESTOR ZEN CLÁSSICO
+A versão 2.0.2 usa o método de autenticação do FL-Monitor 1.18.2 fornecido pelo escritório. Em vez de enviar um cabeçalho Bearer à listagem, cria uma sessão temporária do Google Chrome já instalado usando o login por token do Zen, valida a sessão na área de E-Docs e depois consulta a listagem CRM autenticada. As consultas são paginadas, somente leitura, e a sessão é descartada ao terminar. Não há uso de cookies do navegador pessoal.
+1. Uma única vez, execute Instalar-Questor.bat para verificar a abertura do Google Chrome instalado. Se a biblioteca Playwright estiver ausente, o script instala apenas essa biblioteca (requer internet e Python 3.10+). Se já estiver instalada, não há download. O navegador é o Google Chrome estável do computador, via channel=chrome. No Linux, instale o Google Chrome estável pelos meios oficiais do sistema e, se necessário, execute python3 -m pip install playwright. Não execute playwright install chromium. Em caso de falhas de certificado ou política de navegador, consulte a TI. A validação HTTPS permanece habilitada.
+2. Execute Iniciar.bat. Em Cadastros > Clientes, abra Questor Zen · Vincular / sincronizar. O ambiente FL Rangel está definido. A versão anterior migra automaticamente o token salvo em questor.json. Caso seja necessário alterá-lo, informe o token em Minha Conta > Token API Questor Zen, usando uma chave regenerada.
+3. Salve o token. Testar conexão consulta as páginas do CRM e exibe o número de clientes ativos. Sincronizar clientes atualiza a base de consulta local. Aguarde a conclusão. Uma operação de cada vez; não reinicie o servidor durante a consulta.
+O token é mantido localmente em questor.json (não criptografado), fora do ZIP e dos backups JSON. Não compartilhe a chave nem esse arquivo. A autenticação visita somente o ambiente do escritório. A integração não exporta cookies, senhas ou histórico do Chrome; o token não é exibido em logs de erro do Regula+. Não contorna desafios ou recusas da Questor.
+A consulta usa os mesmos parâmetros CRM do FL-Monitor (Type=Company e IsClient=True). Importa clientes ativos, considerando Empresa/Cliente, Ativo e Enabled=true, como no Excel anterior. CompanyId, SubsidiaryId, Name, FederalRegistration, Status, Email e Phone são usados. UF, cidade e regime não constam na listagem e são preservados de cadastros anteriores correspondentes. A sincronização preserva processos, documentos e históricos. A base não muda se a consulta falhar, estiver vazia, incompleta ou repetir registros. A sincronização é manual, exclusiva do master. A importação Excel permanece disponível como contingência administrativa. Testado com sessão e respostas simuladas; a conexão real deve ser validada pelo escritório.
+
+SOLICITAÇÕES
+O cliente acessa Solicitar processo sem login. É possível indicar Sou cliente e se possui certificado digital e-CPF. Os dados opcionais da empresa (razão social e CNPJ) ficam sempre visíveis. A equipe consulta a indicação do e-CPF na caixa de solicitações e na conversão em processo. O protocolo RGP identifica o pedido e permanece na O.S. e no processo. O cliente pode deixar os dados da empresa em branco. A informação Sou cliente é declaratória.
+Em Regularização > Solicitações, atualize a lista e revise o pedido. Confira o cadastro indicado pelo CNPJ, se houver correspondência única. Selecione Criar processo e complete os campos internos. O pedido só passa para Convertidas após salvar. Também é possível arquivar e reabrir.
+O protocolo RGP-NNNNN é gerado aleatoriamente com cinco dígitos (100.000 combinações) assim que o cliente solicita o processo ou ao iniciar a criação direta. O servidor verifica a unicidade e mantém o mesmo número na solicitação, O.S. e processo. O protocolo da junta é independente e opcional. Processos históricos mantêm seus identificadores; antigas solicitações SOL são aceitas como aliases. A consulta aceita letras maiúsculas e minúsculas e ignora espaços. Qualquer pessoa que conheça ou adivinhe o protocolo pode consultar status, serviço, datas e baixar documentos compartilhados. Não compartilhe documentos sigilosos sem autenticação adicional. A O.S. gerada é interna por padrão.
+
+HISTÓRICO
+Abra um processo já criado e clique em Ver histórico. O popup mostra as movimentações mais recentes primeiro. Abra Detalhes da movimentação para consultar o registro completo. Fechar o popup volta à ficha sem descartar a edição em andamento.
+
+DOCUMENTOS
+Na criação e edição, use a opção Documentos ou arraste os arquivos na área de anexos. Aceita PDF, ZIP, PNG, JPG/JPEG, GIF, WEBP, BMP e TIFF. Limites: 25 MB por arquivo, 40 MB e até 50 arquivos por envio. Na ficha existente, Salvar anexos grava os arquivos independentemente da movimentação de status (preencha Movimentado por). Na criação, a gravação do processo e seus anexos ocorre em uma única transação. Ao selecionar cada arquivo, ajuste o Nome do documento (a extensão é mantida) e marque Disponibilizar para o cliente? somente se puder compartilhá-lo pela consulta por protocolo. Cada checkbox é independente e fica desmarcada por padrão. Os anexos anteriores permanecem internos após a atualização. Os arquivos liberados aparecem na seção Documentos disponíveis da consulta do processo, com opção de download. Use Editar ao lado de um arquivo salvo para renomear, liberar ou revogar; Salvar arquivo aplica a mudança imediatamente. A revogação bloqueia novos downloads, sem recuperar cópias já baixadas. Os demais arquivos só podem ser baixados com login. Os arquivos não são enviados por WhatsApp ou e-mail. A plataforma verifica extensão e assinatura inicial, mas não faz análise antivírus. Confira arquivos antes de abrir, especialmente ZIPs.
+Cadastros > Documentos permite filtrar por cliente, arquivo ou protocolo, baixar e abrir o processo. Todos os estabelecimentos do mesmo código são agrupados. Processos em constituição sem código são consultados individualmente; ao selecionar o cadastro da empresa no processo, seus documentos passam a integrar o cliente.
+O arquivo regula.sqlite inclui conteúdo e metadados dos anexos. Feche o servidor e copie a pasta em uso para backup completo. Não compartilhe o banco nem a configuração. A exportação JSON NÃO contém arquivos; restaurar versões antigas do JSON sem os identificadores dos processos pode deixar anexos indisponíveis na interface. Para recuperar anexos use a cópia completa do banco com o sistema desligado. O HTML avulso apenas simula os anexos até fechar/recarregar a página.
+
+ACESSO EXTERNO
+O pacote inicia somente neste computador. O endereço http://127.0.0.1:8765/solicitar permite testar a área do cliente. Para acesso pela internet é necessário hospedar o serviço e configurar um proxy reverso HTTPS com domínio da empresa. Em config.json, defina PUBLIC_ORIGIN como a origem HTTPS exata, sem caminho. Reinicie o serviço. No proxy, encaminhe apenas GET /solicitar, POST /request, POST /track e POST /track/file para 127.0.0.1:8765, ajustando Host para 127.0.0.1:8765 e mantendo Origin do navegador. Redirecione a raiz pública para /solicitar e bloqueie as demais rotas. Mantenha o serviço interno em loopback. Não publique a pasta de arquivos. Configure limites por IP e avalie a necessidade de autenticação adicional antes de expor protocolos previsíveis. A instalação externa não foi realizada.
+
+Se necessário, como contingência, importe CLIENTES - FL.xlsx, aba Ativos pelo menu administrativo. A coluna A contém o código, R e S trazem telefone e e-mail sugeridos. Reimporte se necessário. Fichas anteriores preservam os dados originais. O nome do operador é informado manualmente. Observações, dados fiscais e contatos ficam fora das mensagens.
+
+AVISOS
+Em Configurações administrativas > Avisos ao cliente confira o modo e a configuração. Na ficha, marque os canais e confira cada destinatário autorizado. Para desativar, desmarque antes de salvar. Toda criação, salvamento manual de movimentação ou troca de status pelo Kanban solicita um aviso por canal ativo, inclusive se o status continuar igual ao salvar. A importação e a restauração não disparam avisos. A demonstração nunca envia. A simulação não deixa fila para envio posterior.
+
+Para ativação pela TI, feche o servidor, edite config.json e reinicie. Use variáveis de ambiente WA_TOKEN e SMTP_PASSWORD para as credenciais. As demais chaves também aceitam variáveis de ambiente. Não compartilhe arquivos com segredos preenchidos.
+WhatsApp Business Cloud API da Meta: WA_VERSION no formato vNN.0 da versão habilitada na conta, WA_PHONE_ID com identificador do número remetente, WA_TOKEN com permissão para mensagens e WA_TEMPLATE com nome do modelo aprovado em pt_BR. Use corpo com três parâmetros posicionais, sem cabeçalho variável ou botões dinâmicos. Sugestão para aprovação:
+A FL Rangel registrou uma movimentação no processo {{1}} de {{2}}. Status atual: {{3}}. Entre em contato com nossa equipe se precisar de orientação.
+E-mail: SMTP_HOST, SMTP_PORT (465 com TLS direto ou 587 com STARTTLS), SMTP_USER, SMTP_PASSWORD e SMTP_FROM autorizado. Requer autenticação SMTP por senha ou senha de aplicativo.
+
+Após configurar, altere envio_real para true, reinicie e faça o primeiro teste com um contato interno autorizado fora do modo de demonstração. Confira o resultado em Avisos ao cliente. Aceito pelo provedor não confirma entrega ao cliente. Sem confirmação exige conferência no provedor antes de repetir. Não há reenvio automático. O histórico técnico local avisos.sqlite evita reprocessamento do mesmo evento e canal. O backup do navegador não inclui configurações nem esse histórico técnico.
+Referências
+https://developers.facebook.com/documentation/business-messaging/whatsapp/overview
+https://business.whatsapp.com/policy
+
+
+CLICKSIGN — ASSINATURAS ELETRÔNICAS (2.1.0)
+
+1. Na conta Clicksign, acesse Configurações > API e gere o Access Token para o ambiente desejado. Use uma conta Sandbox para testes; a chave de produção é diferente. Não compartilhe o token.
+2. No Regula+, entre como master e abra a engrenagem > Clicksign. Selecione Sandbox (teste) ou Produção, informe o token, salve e clique em Testar conexão salva. O teste consulta a API sem criar envelopes.
+3. Abra um processo já salvo. Em Documentos do processo, anexe e salve um PDF, JPG ou PNG de até 10 MB. Clique em Assinar ao lado do arquivo ou em Assinaturas Clicksign. Também é possível começar pela página de documentos.
+4. Escolha um documento e informe o nome de cada signatário (até cinco). Selecione E-mail ou WhatsApp individualmente. Para WhatsApp, informe um celular brasileiro de 11 dígitos com DDD (+55 opcional). Confira o contato, inclusive quando for sugerido pela base de clientes. Confirme o envio. O Clicksign envia o pedido e o código de autenticação pelo canal escolhido; não usa as configurações independentes de SMTP ou Meta do Regula+.
+5. Em Histórico de assinaturas, clique em Atualizar status. Quando o envelope estiver finalizado, clique em Obter arquivo assinado e, se disponível, Baixar agora. Os links são temporários. A finalização do envelope não garante que todas as assinaturas tenham sido coletadas; confira o documento e o painel Clicksign.
+6. O arquivo original, a visibilidade para o cliente e o status do processo não são modificados pela integração. O arquivo assinado pode ser anexado posteriormente ao processo pela equipe, de forma deliberada.
+7. A integração cria um envelope por documento. Para evitar duplicidade, não permite outro envio do mesmo anexo no mesmo ambiente enquanto existir uma solicitação não cancelada. Se houver falha, o registro preserva o ponto da operação e o ID do envelope quando confirmado. Consulte o painel Clicksign; não crie outro envelope sem verificar o anterior. Se cancelar um envelope no Clicksign, atualize seu status aqui antes de reenviar. Não há reenvio automático.
+8. A notificação por WhatsApp depende da liberação do recurso na conta Clicksign. Lembretes automáticos por e-mail são configurados para signatários por e-mail; lembretes por WhatsApp não são configurados nesta versão. Notificação aceita pela API não equivale a entrega confirmada.
+9. A configuração local fica em clicksign.json (não criptografado pelo sistema), restrita ao master na interface. Não compartilhe o arquivo, o token nem o banco. Proteja a pasta com permissões de acesso do sistema operacional. O histórico de assinatura está em regula.sqlite e não é incluído na exportação JSON; preserve esse banco em atualizações e backups.
+10. A implementação foi testada com respostas simuladas da API v3 e navegação Chromium. Nenhum token real foi usado, nenhum documento foi enviado à Clicksign durante os testes. Valide o fluxo em Sandbox antes de usar em produção.
+
+
+GERAR ORDEM DE SERVIÇO (2.3.0)
+
+- Na ficha de criação ou edição do processo, clique em Gerar O.S. Na caixa Solicitações, também existe a ação Gerar O.S. em cada solicitação nova (a aprovação efetiva ocorre ao salvar o processo).
+- O editor preenche protocolo, data, dados disponíveis do cliente, serviço e responsável. Para solicitações, aproveita também o nome, contato e descrição informados pelo cliente. Revise os campos, informe o valor, a forma de pagamento e os dados restantes. O nome comercial sugerido do prestador é FL Rangel Contabilidade; confirme a razão social e o CNPJ corretos. O prestador informado é lembrado neste navegador. O modelo é genérico, editável nos campos, e não reproduz uma O.S. preexistente do escritório.
+- A prévia visual acompanha a edição. Use Baixar prévia PDF para conferir o arquivo A4 real. Clique em Gerar O.S. e anexar; até salvar o processo, é possível editar a O.S. ou removê-la da seleção. Alterações na ficha do processo não modificam automaticamente um PDF já gerado.
+- Ao clicar em Criar processo e continuar (ou Salvar e continuar), a O.S. é gravada no SQLite como documento interno, e a tela Clicksign abre com o PDF selecionado. Confira destinatário, canal e ambiente e confirme o envio. Se a API não estiver configurada, a O.S. continua armazenada; posteriormente, use Assinar no arquivo. O nome, canal e contato sugeridos ficam vinculados ao documento para retomar o envio; Sandbox não preenche o contato real.
+- O envio não é automático, não altera status de regularização e não disponibiliza o PDF ao cliente no portal sem autorização específica. O histórico de assinatura continua no processo. A O.S. assinada pode ser baixada quando disponibilizada pelo Clicksign.
+- Feche o servidor e preserve todos os bancos SQLite, config.json, questor.json e clicksign.json em atualizações. A versão 2.3.0 acrescenta uma coluna de metadados aos anexos sem apagar os arquivos existentes.
+- Os fluxos de criação direta e conversão de solicitações, o PDF e o encaminhamento foram testados localmente com API simulada. A conta Clicksign de produção precisa ter a API habilitada.
+
+
+NOVIDADES 2.3.0
+- Login centralizado, modo claro/escuro, responsável selecionável (Anna Catharina e Matheus Callegaro), CPF do signatário e serviço selecionável na O.S.
+- Master: acesso total e gerenciamento de perfis. Gestor: processos e relatórios. Operacional: processos. Consulta: somente leitura. Cadastros > Usuários: alterar nível de acesso; sessões antigas são invalidadas.
+- AbacatePay V2: no master, abra a engrenagem de configurações e AbacatePay. Salve a chave da API, teste a conexão e habilite. Para O.S. à vista o cartão é em 1x; para parceladas, selecione de 2 a 12 parcelas no cartão, com PIX à vista. A cobrança é criada somente após confirmação do encerramento automático da assinatura em produção no Clicksign. O servidor verifica a cada 60 segundos enquanto estiver aberto. Sandbox não gera cobrança real. O link aparece no histórico de assinaturas, e é enviado separadamente ao primeiro signatário pelo canal escolhido quando o envio real e o respectivo canal estiverem configurados: SMTP para e-mail ou API WhatsApp com template pt_BR aprovado (dois parâmetros de corpo: protocolo e link). Se não estiver configurado, copie o link manualmente. Não há reenvio automático quando o resultado é incerto; confira o painel do provedor antes de tentar novamente.
+- A API do Clicksign deve estar habilitada na conta; o AbacatePay precisa de chave e cartão habilitado. APIs testadas com respostas simuladas, sem cobrança ou assinatura real. Proteja a chave local e o arquivo abacatepay.json. Preserve esse arquivo e todos os bancos SQLite nas próximas atualizações.
+
+
+NOVIDADES 2.3.1
+- Revisão visual do login e da área interna, nos modos claro e escuro. As funcionalidades, integrações, dados e estrutura do banco permanecem iguais à versão 2.3.0.
+
+
+NOVIDADES 2.3.2
+- Cobrança avulsa: o Regula+ lê automaticamente o valor imutável dos honorários da O.S. assinada, em centavos. O checkout PIX e cartão é único por PDF da O.S. e identificado pelo protocolo. A API V2 exige um produto associado, criado automaticamente pelo Regula+ no valor da O.S.; o operador não cadastra preços, produtos ou links. O histórico permite copiar o link gerado. O sistema verifica se o total é igual ao valor assinado antes de enviar.
+
+
+NOVIDADES 2.3.3
+- Diagnóstico HTTP nas integrações. O teste de AbacatePay consulta produtos e checkouts sem criar cobranças. Em caso de recusa indica rota, código HTTP, tipo de resposta (JSON ou HTML) e detalhes limitados e filtrados. Não desabilita certificação HTTPS, não contorna bloqueios e não imprime chaves. O teste de Clicksign identifica o ambiente. Se houver erro, copie a mensagem exibida, sem compartilhar token.
+
+
+NOVIDADES 2.3.4
+- Clicksign: validação do nome e sobrenome sem números antes de criar envelope, notificação padrão (sem texto personalizado) quando houver WhatsApp, diagnóstico do cadastro de signatário com campos e detalhes estruturados filtrados. Confirme que o canal WhatsApp está disponível na conta Sandbox. Não reenvie envelope parcialmente criado sem revisar o painel. Para novo teste Sandbox use um novo arquivo fictício; nenhuma cobrança é criada.
+
+
+REGULAPLUS 2.3.7 - STATUS AUTOMATICO
+A cada 30 segundos, com o aplicativo aberto, o sistema consulta automaticamente os envelopes ativos do Clicksign e sincroniza as cobrancas AbacatePay. Nao e necessario clicar em Atualizar status. O envio do link por e-mail ou WhatsApp ja depende das credenciais SMTP/WhatsApp, envio_real=true, template aprovado (WhatsApp), checkout real (devMode=false) e assinatura Clicksign em producao. Para proteger clientes, assinaturas em sandbox NAO disparam links reais. A cobranca exige fechamento automatico e arquivo assinado disponivel. Confira os erros no historico de pagamentos.

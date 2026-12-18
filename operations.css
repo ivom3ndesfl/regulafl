@@ -1,0 +1,38 @@
+.opMetrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin:15px 0}.opMetric{padding:18px;display:grid;gap:7px}.opMetric strong{font-size:26px;color:inherit}.opSection{padding:16px 0;border-top:1px solid var(--line,#dfe3ed);margin-top:12px}.opSection textarea{width:100%;min-height:80px}.opTask{display:flex;gap:10px;align-items:center;margin:8px 0}.opTask small{margin-left:auto}.opPreview{border:0;display:block;width:100%;height:66vh;object-fit:contain}.opPriority{display:inline-block;font-size:11px;padding:2px 6px;border-radius:5px;background:#e4efb1;color:#253400}.opPriority[data-level=Urgente]{background:#b52e48;color:white}.opPriority[data-level=Alta]{background:#f6c98e;color:#482000}.opNavTitle{font-size:12px;opacity:.8}.opSearch{width:100%;margin:8px 0}.opGroup{margin-bottom:12px}#opsModal{max-width:760px;width:94vw}#previewModal{max-width:1050px;width:94vw}.opCompact{margin:8px 0}
+@media(max-width:650px){.opMetrics{grid-template-columns:repeat(2,minmax(0,1fr))}.opMetric strong{font-size:21px}#nav{display:flex!important;flex-wrap:wrap;align-items:center;gap:6px}#nav .brand{width:100%;margin:0}#nav details{width:100%;max-width:none}#nav details:not([open]){width:auto}#nav .accountNav{width:auto}.opTask{flex-wrap:wrap}}
+
+/* 2.6.1 — menu compacto e animação de abertura/recolhimento. */
+aside#nav{gap:3px;padding-top:21px}
+aside#nav .brand{justify-content:center;text-align:center;width:100%;padding:0;margin:0 0 15px}
+aside#nav details.navGroup{padding:2px 0;margin:0;max-width:none;width:100%;border-top:1px solid #FFFFFF18}
+aside#nav .navGroup summary{padding:10px 12px;border-radius:9px;transition:background-color .18s,color .18s}
+aside#nav .navGroup summary:hover{background:#FFFFFF12}
+aside#nav .navGroup .navSubmenu{padding:1px 0 3px;animation:none!important;transform-origin:top}
+aside#nav .navGroup .navSubmenu button{padding:8px 12px 8px 18px;min-height:34px;margin:0;transition:background-color .18s,transform .18s,color .18s}
+aside#nav .navGroup .navSubmenu button:hover{transform:translateX(2px)}
+aside#nav .navGroup.navClosing summary:after{transform:rotate(45deg);margin-top:-2px}
+.osCertificates{border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:grid;gap:8px;background:var(--soft)}
+.osGroup .osCertOption{display:grid;grid-template-columns:18px minmax(0,1fr) auto;gap:9px;align-items:center;font-size:13px;cursor:pointer;padding:5px 0}
+.osGroup .osCertOption input{width:17px;height:17px;margin:0;accent-color:#2854D8}
+.osCertOption b{font-size:12px;white-space:nowrap;font-weight:650}
+.osCertTotal{display:flex;align-items:center;justify-content:space-between;gap:8px;border-top:1px solid var(--line);padding-top:10px;font-size:13px}
+.osCertTotal strong{font-size:19px;font-weight:750;color:var(--accent);white-space:nowrap}
+.osCertBreakdown>div{display:flex;justify-content:space-between;gap:10px;font-size:12px;margin-top:5px}
+@media(max-width:1050px){aside#nav{padding:10px 15px;gap:3px}aside#nav .brand{margin:0 0 4px}aside#nav details.navGroup{border:0;padding:0}aside#nav .navGroup summary{padding:8px 10px}}
+@media(prefers-reduced-motion:reduce){aside#nav .navGroup summary,aside#nav .navGroup .navSubmenu button{transition:none!important}aside#nav .navGroup .navSubmenu button:hover{transform:none}}
+
+/* 2.6.2 — iconografia de navegação. */
+aside#nav .navGroup summary{display:flex;align-items:center;gap:9px;padding:7px 9px;min-height:43px}
+aside#nav .navGroup summary .navIconBox{--nav-icon-bg:transparent;display:grid;place-items:center;width:27px;height:27px;flex:0 0 27px;border-radius:8px;color:#d5f49b;background:#c8ee7814;border:1px solid #c8ee7824;transition:background .2s,border-color .2s}
+aside#nav .navGroup summary .navGlyph{display:block;width:19px;height:19px;flex:none;margin:0;color:inherit}
+aside#nav .navGroup[open] summary .navIconBox,aside#nav .navGroup summary:hover .navIconBox{background:#c8ee782b;border-color:#c8ee784a}
+aside#nav .navGroup summary .navLabel{font-size:13.3px;line-height:1.27;white-space:nowrap;letter-spacing:-.15px}
+aside#nav .navGroup summary:after{flex:none;margin-left:auto}
+aside#nav .navGroup .navSubmenu button,aside#nav .navUtility{display:flex;align-items:center;text-align:left;gap:9px}
+aside#nav .navGroup .navSubmenu button{padding:8px 10px 8px 20px}
+aside#nav .navGroup .navSubmenu .navGlyph,aside#nav .navUtility .navGlyph{width:16px;height:16px;flex:0 0 16px;margin:0;color:#dbe8ff}
+aside#nav .navGroup .navSubmenu .navLabel{min-width:0;font-size:12.6px;line-height:1.25;letter-spacing:-.12px}
+aside#nav .navGroup .navSubmenu button.active .navGlyph{color:#223350}
+aside#nav .navUtility{padding-left:12px;gap:10px}
+aside#nav .settingsGear .navGlyph{width:18px;height:18px;margin:0;display:block}
+@media(max-width:1050px){aside#nav .navGroup summary{min-height:37px;padding:5px 8px}aside#nav .navGroup summary .navIconBox{width:25px;height:25px;flex-basis:25px}}

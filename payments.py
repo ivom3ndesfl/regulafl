@@ -1,4 +1,5 @@
 """AbacatePay v2. Checkout único após finalização automática da O.S."""
+import protected_config
 import json,os,re,sqlite3,threading,time,tempfile
 from pathlib import Path
 from urllib.parse import urlencode,urlsplit
@@ -21,21 +22,19 @@ def init(root,portal):
         phase TEXT NOT NULL DEFAULT 'new', status TEXT NOT NULL DEFAULT 'PENDING', notification TEXT NOT NULL DEFAULT 'pending',
         error TEXT NOT NULL DEFAULT '', updated TEXT NOT NULL)""")
 def config():
-    return json.loads(path.read_text(encoding='utf-8')) if path.exists() else {'token':'','enabled':False,'wa_template':''}
+    return protected_config.read(path,{'token':'','enabled':False,'wa_template':'','environment':'sandbox'})
 def public():
-    c=config();return {'configured':bool(c.get('token')),'enabled':c.get('enabled') is True,'waTemplate':c.get('wa_template','')}
+    c=config();return {'configured':bool(c.get('token')),'enabled':c.get('enabled') is True,'waTemplate':c.get('wa_template',''),'environment':c.get('environment','sandbox')}
 def configure(d):
     c=config();token=d.get('token','').strip();template=d.get('waTemplate','').strip()
     if len(token)>512 or any(ord(ch)<33 or ord(ch)>126 for ch in token) or (template and not re.fullmatch(r'[a-z0-9_]{1,100}',template)):raise PayError('Confira token e nome do template.')
     if token:c['token']=token
     if not c.get('token') and d.get('enabled'):raise PayError('Informe a chave da API.')
-    c.update(enabled=d.get('enabled') is True,wa_template=template)
-    fd,name=tempfile.mkstemp(dir=path.parent,prefix='.abacate-')
-    try:
-        with os.fdopen(fd,'w',encoding='utf-8') as f:json.dump(c,f)
-        os.replace(name,path)
-    finally:
-        if os.path.exists(name):os.unlink(name)
+    env=d.get('environment','sandbox')
+    if env not in ('sandbox','production'):raise PayError('Ambiente inválido.')
+    if env!=c.get('environment','sandbox') and not token:raise PayError('Informe uma chave própria do ambiente selecionado.')
+    c.update(enabled=d.get('enabled') is True,wa_template=template,environment=env)
+    protected_config.write(path,c)
     return public()
 def request(token,method,endpoint,body=None):
     if not token:raise PayError('Chave AbacatePay não configurada.')
@@ -115,6 +114,9 @@ def send_notice(signer,protocol,link,cfg):
 def process_one(portal,clicksign,r,meta):
     cfg=config()
     if not cfg.get('enabled') or not cfg.get('token'):return
+    if cfg.get('environment')!=r['environment']:return
+    # Never create a checkout in an unverified sandbox account. Production requires explicit deployment opt-in.
+    if r['environment']!='production' or os.environ.get('REGULA_ENABLE_LIVE_PAYMENTS')!='1':return
     token=cfg['token'];aid=r['attachment_id'];external='regula-os-'+aid
     charge=get(portal,aid)
     if not charge:

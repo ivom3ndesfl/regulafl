@@ -1,4 +1,5 @@
 """Regula+ — autenticação local, caixa de solicitações e armazenamento."""
+import operations
 import base64,binascii,hashlib,hmac,json,re,secrets,sqlite3,time,threading
 from collections import deque
 from datetime import datetime,timezone
@@ -48,6 +49,8 @@ def init(root,public_url):
         obj=json.loads(body)
         migrated=unify_codes(c,obj)
         if ensure_keys(obj) or migrated:c.execute('UPDATE data SET rev=?,body=? WHERE id=1',(rev+1,json.dumps(obj,ensure_ascii=False)))
+        operations.init(c)
+        operations.project(c,obj)
         if not ready(c):print('Primeiro acesso - codigo de configuracao:',setup,flush=True)
 def unify_codes(c,obj):
     """One public REG code per process/request; keep historical codes as lookup aliases."""
@@ -310,7 +313,14 @@ def write_attachments(c,obj,batch):
         if payment:
             if mime!='application/pdf' or not isinstance(payment,dict) or type(payment.get('amount')) is not int or not 0<payment['amount']<=9999999999 or payment.get('service') not in SERVICES or payment.get('mode') not in ('À vista','Parcelado') or type(payment.get('installments')) is not int or not 1<=payment['installments']<=12 or (payment['mode']=='À vista' and payment['installments']!=1) or (payment['mode']=='Parcelado' and payment['installments']<2):
                 raise ValueError('Dados de pagamento inválidos.')
-            payment={k:payment[k] for k in ('amount','service','mode','installments')}
+            # Optional itemization for new O.S.; legacy records remain valid.
+            if any(k in payment for k in ('baseAmount','eCPF','eCNPJ')):
+                base,ecpf,ecnpj=payment.get('baseAmount'),payment.get('eCPF'),payment.get('eCNPJ')
+                if type(base) is not int or base<0 or type(ecpf) is not bool or type(ecnpj) is not bool or payment['amount']!=base+12317*ecpf+18267*ecnpj:
+                    raise ValueError('Valor dos certificados e da ordem de serviço divergente.')
+                payment={k:payment[k] for k in ('amount','service','mode','installments','baseAmount','eCPF','eCNPJ')}
+            else:
+                payment={k:payment[k] for k in ('amount','service','mode','installments')}
         payment=json.dumps(payment,ensure_ascii=False)
 
         id=secrets.token_hex(16); created=datetime.now(timezone.utc).isoformat()
@@ -322,7 +332,7 @@ def attachments_api(c,route,d):
     obj=json.loads(c.execute('SELECT body FROM data').fetchone()[0])
     keys={x.get('attachmentKey') for x in obj['items']}
     if route=='/documents/list':
-        return 200,dict(rows=[document_meta(row) for row in c.execute(META_SQL+' ORDER BY created DESC') if row[1] in keys])
+        return 200,dict(rows=[document_meta(row) for row in c.execute(META_SQL+' WHERE id NOT IN (SELECT id FROM document_trash) ORDER BY created DESC') if row[1] in keys])
     if route=='/documents/add':
         c.execute('BEGIN IMMEDIATE')
         obj=json.loads(c.execute('SELECT body FROM data').fetchone()[0])
@@ -331,12 +341,12 @@ def attachments_api(c,route,d):
         c.execute('BEGIN IMMEDIATE')
         obj=json.loads(c.execute('SELECT body FROM data').fetchone()[0])
         keys={x.get('attachmentKey') for x in obj['items']}
-        row=c.execute(META_SQL+' WHERE id=?',(d['id'],)).fetchone()
+        row=c.execute(META_SQL+' WHERE id=? AND id NOT IN (SELECT id FROM document_trash)',(d['id'],)).fetchone()
         if not row or row[1] not in keys:return 404,{'error':'Documento não localizado.'}
         if type(d.get('shared')) is not bool or not isinstance(d.get('label'),str):raise ValueError('Nome de arquivo inválido.')
         name=named_file(row[8] or row[2],d['label'])
         c.execute('UPDATE attachments SET name=?,shared=? WHERE id=?',(name,int(d['shared']),d['id']))
-        updated=c.execute(META_SQL+' WHERE id=?',(d['id'],)).fetchone()
+        updated=c.execute(META_SQL+' WHERE id=? AND id NOT IN (SELECT id FROM document_trash)',(d['id'],)).fetchone()
         return 200,dict(row=document_meta(updated))
     if route=='/documents/delete':
         c.execute('BEGIN IMMEDIATE')
@@ -349,10 +359,10 @@ def attachments_api(c,route,d):
         if c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='os_charges'").fetchone():
             if c.execute('SELECT 1 FROM os_charges WHERE attachment_id=?',(aid,)).fetchone():
                 return 409,{'error':'Documento vinculado a cobrança. Não é possível excluir.'}
-        c.execute('DELETE FROM attachments WHERE id=?',(aid,))
+        c.execute('INSERT OR IGNORE INTO document_trash VALUES(?,?,?)',(aid,operations.stamp(),d.get('author','')))
         return 200,{'deleted':True}
     if route=='/documents/download':
-        row=c.execute('SELECT process_key,name,mime,content FROM attachments WHERE id=?',(d['id'],)).fetchone()
+        row=c.execute('SELECT process_key,name,mime,content FROM attachments WHERE id=? AND id NOT IN (SELECT id FROM document_trash)',(d['id'],)).fetchone()
         if not row or row[0] not in keys:return 404,{'error':'Documento não localizado.'}
         return 200,dict(name=row[1],mime=row[2],data=base64.b64encode(row[3]).decode('ascii'))
     return 404,{}
@@ -371,7 +381,11 @@ def api(route,d,token):
         with lock:sessions.pop(token,None)
         return 200,{}
     with db() as c:
-        if route.startswith('/documents/'):return attachments_api(c,route,d)
+        if route.startswith('/documents/'):
+            d['author']=user['name']
+            result=attachments_api(c,route,d)
+            if route in ('/documents/add','/documents/update','/documents/delete') and result[0]<300:operations.audit(c,user,route,str(d.get('id',d.get('key',''))))
+            return result
         if route=='/load':
             rev,body=c.execute('SELECT rev,body FROM data').fetchone()
             return 200,dict(rev=rev,data=json.loads(body))
@@ -394,6 +408,7 @@ def api(route,d,token):
             rev=c.execute('SELECT rev FROM data').fetchone()[0]
             if d['rev']!=rev:return 409,{'error':'Outra aba salvou alterações. Recarregue a página e entre novamente.'}
             old=json.loads(c.execute('SELECT body FROM data').fetchone()[0])
+            operations.validate(old,obj,user)
             if user['role']!='master' and any(obj.get(k)!=old.get(k) for k in ('clients','sync','clientSource')):
                 return 403,{'error':'Somente o master pode alterar a base de clientes.'}
             reserved={r[0] for r in c.execute('SELECT code FROM inbox')}
@@ -413,9 +428,14 @@ def api(route,d,token):
                 if proc.get('requestCode')!=code or proc.get('protocol')!=code:raise ValueError()
                 if c.execute("UPDATE inbox SET state='Convertida',process=? WHERE code=? AND state='Nova'",(proc['id'],code)).rowcount!=1:
                     return 409,{'error':'Pedido já tratado. Atualize a caixa de solicitações.'}
-            files=write_attachments(c,obj,d.get('attachments'))
+            batch=d.get('attachments')
+            if batch:batch['author']=user['name']
+            files=write_attachments(c,obj,batch)
+            operations.project(c,obj)
+            for x in obj['items']:
+                if prior.get(x.get('attachmentKey'))!=x:operations.audit(c,user,'Salvar processo',x['id'])
             c.execute('UPDATE data SET rev=?,body=? WHERE id=1',(rev+1,json.dumps(obj,ensure_ascii=False)))
-            return 200,dict(rev=rev+1,documents=files)
+            return 200,dict(rev=rev+1,documents=files,data=obj)
     return 404,{}
 
 STATES=['Triagem documental','Viabilidade e consultas','Elaboração de atos e DBE','Assinaturas e taxas','Protocolo no órgão','Exigência / saneamento','Deferido / registros','Inscrições e licenças','Concluído','Indeferido','Cancelado']
@@ -456,7 +476,7 @@ def track(d):
             if entry and entry[1]!='Convertida':
                 return 200,dict(service=json.loads(entry[0])['service'],status='Recebido' if entry[1]=='Nova' else 'Cancelado',events=[],documents=[])
             return missing
-        docs=[dict(id=id,name=n,size=size,mime=mime) for id,n,size,mime in c.execute('SELECT id,name,size,mime FROM attachments WHERE process_key=? AND shared=1 ORDER BY created DESC',(x.get('attachmentKey'),))]
+        docs=[dict(id=id,name=n,size=size,mime=mime) for id,n,size,mime in c.execute('SELECT id,name,size,mime FROM attachments WHERE process_key=? AND shared=1 AND id NOT IN (SELECT id FROM document_trash) ORDER BY created DESC',(x.get('attachmentKey'),))]
     events=[]
     for l in reversed(x['log']):
         st=l.get('status')
@@ -474,6 +494,6 @@ def public_file(d):
         c.execute('BEGIN')
         x=tracked_process(c,d.get('code'))
         if x is None:return missing
-        row=c.execute('SELECT name,mime,content FROM attachments WHERE id=? AND process_key=? AND shared=1',(id,x.get('attachmentKey'))).fetchone()
+        row=c.execute('SELECT name,mime,content FROM attachments WHERE id=? AND process_key=? AND shared=1 AND id NOT IN (SELECT id FROM document_trash)',(id,x.get('attachmentKey'))).fetchone()
         if not row:return missing
         return 200,dict(name=row[0],mime=row[1],data=base64.b64encode(row[2]).decode('ascii'))

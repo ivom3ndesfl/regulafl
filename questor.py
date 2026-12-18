@@ -1,6 +1,7 @@
 """Regula+ 2.0.2 — consulta CRM via sessão autenticada, adaptada do FL-Monitor 1.18.2.
 Somente domínio do escritório e consultas GET. Sem cookies ou credenciais em logs.
 """
+import protected_config
 import json,os,re,unicodedata,tempfile,threading,time
 from pathlib import Path
 from urllib.parse import urlsplit,urlencode
@@ -33,7 +34,7 @@ ALIASES={
 def config_path(root):return Path(root)/'questor.json'
 def load(root):
     path=config_path(root)
-    saved=json.loads(path.read_text(encoding='utf-8')) if path.exists() else {}
+    saved=protected_config.read(path,{})
     # Migrate previous Bearer configuration by retaining only the token.
     return {'token':saved.get('token','')}
 def public_config(root):
@@ -45,13 +46,7 @@ def configure(root,d):
     token=token or load(root)['token']
     if not token:raise ValueError('Informe o token do Questor Zen.')
     target=config_path(root)
-    fd,tmp=tempfile.mkstemp(prefix='.questor-',dir=target.parent)
-    try:
-        with os.fdopen(fd,'w',encoding='utf-8') as f:
-            json.dump({'token':token},f,ensure_ascii=False);f.flush();os.fsync(f.fileno())
-        os.replace(tmp,target)
-    finally:
-        if os.path.exists(tmp):os.unlink(tmp)
+    protected_config.write(config_path(root),{'token':token})
     return public_config(root)
 
 def canonical(s):return re.sub(r'[^a-z0-9]','',unicodedata.normalize('NFKD',str(s)).encode('ascii','ignore').decode().lower())
@@ -250,6 +245,8 @@ def api(route,root,portal,d,token):
                 obj=json.loads(raw)
                 clients,added,updated=merge_clients(obj['clients'],incoming)
                 obj['clients']=clients;obj['sync']=datetime.now().strftime('%d/%m/%Y, %H:%M:%S')+' · Questor Zen';obj['clientSource']='questor'
+                import operations
+                operations.project(c,obj)
                 c.execute('UPDATE data SET rev=?,body=? WHERE id=1',(rev+1,json.dumps(obj,ensure_ascii=False)))
             set_state(False,'Sincronização concluída')
             return 200,dict(rev=rev+1,data=obj,received=len(incoming),added=added,updated=updated,total=len(clients))

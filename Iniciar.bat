@@ -1,8 +1,8 @@
 @echo off
 setlocal
-title Regula+ 2.3.4
+title Regula+ 2.6.2
 pushd "%~dp0" || exit /b 1
-echo Regula+ 2.3.4 - Mantenha esta janela aberta.
+echo Regula+ 2.6.2 - Mantenha esta janela aberta.
 py -3 -c "import sys;sys.exit(sys.version_info[:2] < (3,10))" >nul 2>&1
 if not errorlevel 1 goto launcher
 python -c "import sys;sys.exit(sys.version_info[:2] < (3,10))" >nul 2>&1

@@ -1,4 +1,5 @@
 """Iniciador local. Requer Python 3.10+."""
+import operations, protected_config
 import portal, questor, clicksign, payments, socket, sys
 import os, json, re, ssl, sqlite3, smtplib, threading, webbrowser
 from pathlib import Path
@@ -9,7 +10,7 @@ from urllib.error import HTTPError
 ROOT = Path(__file__).resolve().parent
 HOST = '127.0.0.1:8765'
 URL = 'http://' + HOST
-cfg = json.loads((ROOT / 'config.json').read_text(encoding='utf-8-sig'))
+cfg = protected_config.read(ROOT/'config.json',{})
 def val(k):
     return os.environ.get(k) or str(cfg.get(k,'')).strip()
 def config():
@@ -99,6 +100,9 @@ class Handler(BaseHTTPRequestHandler):
                 state=b'existing' if portal.ready(c) else b'new'
             return self.respond((ROOT/'RegulaPlus.html').read_bytes().replace(b'__REGULA_ACCOUNT_STATE__',state))
         if self.path=='/solicitar':return self.respond((ROOT/'RegulaPlus.html').read_bytes())
+        if self.path in ('/operations.js','/operations.css'):
+            file=ROOT/self.path[1:]
+            self.send_response(200);self.send_header('Content-Type','text/javascript; charset=utf-8' if self.path.endswith('.js') else 'text/css; charset=utf-8');self.end_headers();self.wfile.write(file.read_bytes());return
         if self.path=='/ready':
             with portal.db() as c:return self.respond(dict(ready=portal.ready(c)))
         if self.path=='/config' and portal.valid(self.headers.get('X-Regula-Session','')):return self.respond(config())
@@ -114,8 +118,11 @@ class Handler(BaseHTTPRequestHandler):
             d=json.loads(self.rfile.read(n))
             if not isinstance(d,dict):raise ValueError()
             user=portal.session_user(token)
-            if user and user['role']=='viewer' and self.path not in ('/load','/logout','/inbox','/documents/list','/documents/download','/clicksign/config','/clicksign/list','/clicksign/signed','/payments/list'):
+            if user and user['role']=='viewer' and self.path not in ('/load','/logout','/inbox','/documents/list','/documents/download','/clicksign/config','/clicksign/list','/clicksign/signed','/payments/list','/ops/list'):
                 return self.respond({'error':'Acesso somente para consulta.'},403)
+            if self.path.startswith('/ops/'):
+                code,answer=operations.api(self.path,d,token,portal,ROOT)
+                return self.respond(answer,code)
             if self.path.startswith('/payments/'):
                 code,answer=payments.api(self.path,portal,d,token)
                 return self.respond(answer,code)
@@ -128,7 +135,21 @@ class Handler(BaseHTTPRequestHandler):
             if self.path!='/send':
                 code,answer=portal.api(self.path,d,token)
                 return self.respond(answer,code)
+            with portal.db() as c:
+                obj=json.loads(c.execute('SELECT body FROM data WHERE id=1').fetchone()[0])
+                match=next((x for x in obj['items'] if x.get('protocol')==d.get('id') and x.get('status')==d.get('status') and x.get('service')==d.get('service') and x.get('notify',{}).get(d.get('channel'))==d.get('to') and any(l.get('event')==d.get('event') and l.get('actorId')==user['id'] for l in x.get('log',[]))),None)
+                if not match:return self.respond({'error':'Aviso não autorizado.'},403)
             result=send(d)
+            with portal.db() as c:
+                c.execute("BEGIN IMMEDIATE")
+                rev,raw=c.execute("SELECT rev,body FROM data WHERE id=1").fetchone();obj=json.loads(raw)
+                for x in obj["items"]:
+                    for l in x.get("log",[]):
+                        if l.get("event")==d["event"]:
+                            l.setdefault("result",{})[d["channel"]]=result
+                operations.project(c,obj)
+                c.execute("UPDATE data SET rev=?,body=? WHERE id=1",(rev+1,json.dumps(obj,ensure_ascii=False)))
+                operations.audit(c,user,"Aviso",d["id"],result)
         except (ValueError,KeyError,TypeError,IndexError,AttributeError) as exc:
             msg=str(exc) if self.path.startswith('/documents/') or self.path=='/save' else ''
             if msg not in ('Formato de documento incompatível.','Processo inexistente.','Confira autor e arquivos.','Nome de arquivo inválido.','Arquivo inválido.','Limite de 25 MB por arquivo e 40 MB por envio.'):msg='Confira os campos enviados.'
@@ -151,11 +172,16 @@ if __name__=='__main__':
         sys.exit('Se outra janela do Regula+ estiver aberta, feche-a e execute Iniciar.bat novamente. Se persistir, envie o erro acima ao suporte.')
     with server:
         try:
+            marker=ROOT/".regula-2.6-migrated"
+            if (ROOT/"regula.sqlite").exists() and not marker.exists():operations.backup(ROOT)
             init()
+            marker.touch()
         except (OSError,sqlite3.Error,ValueError) as exc:
             sys.exit('Erro ao abrir os dados. Confira as permissoes da pasta e a configuracao. '+str(exc))
+        operations.backup(ROOT,automatic=True)
+        threading.Thread(target=operations.backup_worker,args=(ROOT,),daemon=True).start()
         threading.Thread(target=payments.worker,args=(portal,clicksign),daemon=True).start()
-        print('Regula+ 2.3.7',URL,' - Mantenha esta janela aberta.',flush=True)
+        print('Regula+ 2.6.2',URL,' - Mantenha esta janela aberta.',flush=True)
         threading.Timer(.6,lambda:webbrowser.open(URL)).start()
         try:server.serve_forever()
         except KeyboardInterrupt:pass

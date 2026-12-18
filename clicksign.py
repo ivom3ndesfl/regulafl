@@ -1,5 +1,6 @@
 """Clicksign API v3 — credenciais locais e histórico de solicitações de assinatura."""
 import base64
+import protected_config
 import json
 import os
 import re
@@ -42,7 +43,7 @@ def config():
     if not config_path.exists():
         return {'environment': 'sandbox', 'tokens': {}}
     try:
-        x = json.loads(config_path.read_text(encoding='utf-8'))
+        x = protected_config.read(config_path)
         if x['environment'] not in HOSTS or not isinstance(x['tokens'], dict):
             raise ValueError()
         return x
@@ -64,13 +65,7 @@ def configure(d):
     if not x['tokens'].get(env):
         raise ClickError('Informe o token deste ambiente.')
     x['environment'] = env
-    fd, name = tempfile.mkstemp(dir=config_path.parent, prefix='.clicksign-')
-    try:
-        with os.fdopen(fd, 'w', encoding='utf-8') as f:
-            json.dump(x, f)
-        os.replace(name, config_path)
-    finally:
-        if os.path.exists(name): os.unlink(name)
+    protected_config.write(config_path,x)
     return public_config()
 
 def request(env, token, method, path, body=None):
